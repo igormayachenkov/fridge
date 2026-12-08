@@ -1,7 +1,7 @@
 #include "driver/gpio.h"
 
 typedef enum{
-    E_OK        = 0,
+    E_TM1637_OK = 0,
     E_GPIO_CLK  = 1,
     E_GPIO_DIO  = 2,
     E_WRONG_ACK = 3,

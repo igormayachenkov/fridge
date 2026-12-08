@@ -2,7 +2,7 @@
 
 // ERROR CODES
 typedef enum {
-    E_OK                = 0,
+    E_DS18B20_OK        = 0,
     E_onewire_reset     = 1,
     E_onewire_skip_rom  = 2,
     E_onewire_write     = 3,

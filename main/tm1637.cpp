@@ -7,7 +7,7 @@
 
 static const char *TAG = "tm1637";
 
-#define CLOCK_DELAY 5
+#define CLOCK_DELAY      5
 #define CMD_WRITE_DATA   0b01000000
 #define CMD_SET_ADDRESS  0b11000000 // base address
 #define CMD_BRIGHTNESS   0b10001000 // base brightness
@@ -95,12 +95,13 @@ int TM1637::read_ack(){
     set_clk(0);
     delay();
     int level = gpio_get_level(dioPin);
-    set_clk(1);
     e = gpio_set_direction(dioPin,   GPIO_MODE_OUTPUT);
     if(e!=ESP_OK){
         ESP_LOGE(TAG, "gpio_set_direction(DIO) error %X", e);
         throw(E_GPIO_DIO);
     }
+    delay();
+    set_clk(1);
     delay();
     // Check ACK
     if(level!=0) throw(E_WRONG_ACK);
@@ -150,6 +151,7 @@ const unsigned char digit2Seg[] = {
 #define err2seg    0b00001000
 #define minus2seg  0b01000000
 #define degree2seg 0b01100011
+#define E2seg      0b01111001
 
 void TM1637::write_string(char* string, int colon){
         start();
@@ -170,6 +172,7 @@ void TM1637::write_string(char* string, int colon){
             else if(c==' ') segments = 0;
             else if(c=='-') segments = minus2seg;
             else if(c=='*') segments = degree2seg;
+            else if(c=='E') segments = E2seg;
 
             // Colon
             if(i==1 && colon)
