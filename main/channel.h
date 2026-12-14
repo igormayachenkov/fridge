@@ -13,7 +13,10 @@ class Channel{
 
         Channel(const char* name, gpio_num_t gpioSensor, gpio_num_t gpioDisplayClk, gpio_num_t gpioDisplayDio):
             sensor (gpioSensor),
-            display(gpioDisplayClk,gpioDisplayDio)
+            display(
+                gpioDisplayClk,gpioDisplayDio,
+                false //verify ACK 
+            )
         {
             this->name = name;
         }

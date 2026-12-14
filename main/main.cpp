@@ -7,6 +7,7 @@
    CONDITIONS OF ANY KIND, either express or implied.
 */
 #include <stdio.h>
+#include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/gpio.h"
@@ -17,6 +18,8 @@
 #include "ds18b20.h"
 #include "channel.h"
 #include "wifi.h"
+#include "backend.h"
+#include "sender.h"
 
 static const char *TAG = "main";
 
@@ -43,6 +46,14 @@ static void configure_leds(void){
 #define tempMAX 6.0f
 #define tempMIN 4.0f
 
+// BACKEND MESSAGES
+char  request [100]; // buffer for request
+char  response[100]; // buffer for response
+char* msgToProcess=NULL;
+void onResponse(char* resp) { 
+    ESP_LOGW(TAG, "onResponse '%s'",resp);
+    msgToProcess = resp; // keep the respoce to process later
+};
 
 
 extern "C" void app_main(void){
@@ -70,6 +81,16 @@ extern "C" void app_main(void){
     );
     connectWiFi(30); // reconnection_interval_seconds
 
+    // BACKEND CONNECTION
+    //Backend backend("188.120.249.76",8888); // remote
+    Backend backend("192.168.1.75",8888); // home config
+
+    // STATE SENDER
+    Sender sender(
+        backend, // output channel
+        1, // task core ID
+        10 // task prio
+    );
 
 
     ESP_LOGW(TAG, "******************** START LOOP ********************");
@@ -77,6 +98,13 @@ extern "C" void app_main(void){
         // Start loop
         gpio_set_level(BLINK_GPIO,   1);
         gpio_set_level(ERROR_GPIO,   0);
+
+        // Process the server message
+        if(msgToProcess){
+            ESP_LOGW(TAG, "process message '%s'",msgToProcess);
+            msgToProcess=NULL;
+        }
+
 
         // READ TEMPERATURE and DISPLAY
         cold.loop();
@@ -87,13 +115,19 @@ extern "C" void app_main(void){
         // Too hot?
         if(cold.temp > tempMAX && !isActive){
             ESP_LOGI(TAG, ">>> START ENGINE");
-            gpio_set_level(POWER_GPIO, 1); // start engine
+            isActive = 1; // start engine
         }
         // Too cold?
         if(cold.temp < tempMIN && isActive){
             ESP_LOGI(TAG, ">>> STOP  ENGINE");
-            gpio_set_level(POWER_GPIO, 0); // stop engine
+            isActive = 0; // stop engine
         }
+        gpio_set_level(POWER_GPIO, isActive); // set engine state
+
+        // SEND STATISTICS
+        sprintf(request,"fhome %.1f %.1f %d", cold.temp, frost.temp, isActive);
+        sender.send_receive(request,response,onResponse);
+
         
         // Set error flag
         if(cold.hasError() || frost.hasError()){

@@ -14,9 +14,10 @@ static const char *TAG = "tm1637";
 
 static void delay(void)     { vTaskDelay(CLOCK_DELAY / portTICK_PERIOD_MS); }
 
-TM1637::TM1637(gpio_num_t clkGPIO, gpio_num_t dioGPIO){
+TM1637::TM1637(gpio_num_t clkGPIO, gpio_num_t dioGPIO, bool verifyACK){
     clkPin = clkGPIO;
     dioPin = dioGPIO;
+    this->verifyACK = verifyACK;
 }
 
 void TM1637::set_clk(uint8_t level){ 
@@ -33,8 +34,6 @@ void TM1637::set_dio(uint8_t level){
         throw(E_GPIO_DIO);
     }
 }
-
-
 
 void TM1637::init(){
     ESP_LOGI(TAG, "TM1637 configuration: CLK=%d   DIO=%d", clkPin, dioPin);
@@ -85,7 +84,7 @@ void TM1637::stop(void){
     set_dio(1);// data high
 }
 
-int TM1637::read_ack(){
+bool TM1637::read_ack(){
     esp_err_t e = 0;
     e = gpio_set_direction(dioPin,   GPIO_MODE_INPUT);
     if(e!=ESP_OK){
@@ -104,11 +103,12 @@ int TM1637::read_ack(){
     set_clk(1);
     delay();
     // Check ACK
-    if(level!=0) throw(E_WRONG_ACK);
-    return level==0;
+    if(verifyACK)
+        if(level!=0) throw(E_WRONG_ACK);
+    return true;
 }
 
-int TM1637::write_byte(unsigned char b){
+bool TM1637::write_byte(unsigned char b){
     // Write bits from low to high
     unsigned char i;
     for (i=0; i<8; i++){
