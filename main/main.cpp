@@ -16,20 +16,18 @@
 #include "tm1637.h"
 #include "ds18b20.h"
 #include "channel.h"
-
+#include "wifi.h"
 
 static const char *TAG = "main";
 
 /* Use project configuration menu (idf.py menuconfig) to choose the GPIO to blink,
    or you can edit the following line and set a number here.
 */
+
+// LEDs
 static gpio_num_t ERROR_GPIO = GPIO_NUM_32;
 static gpio_num_t BLINK_GPIO = GPIO_NUM_33;
 static gpio_num_t POWER_GPIO = GPIO_NUM_13;
-
-#define tempMAX 6.0f
-#define tempMIN 4.0f
-
 static void configure_leds(void){
     gpio_reset_pin(ERROR_GPIO);
     gpio_reset_pin(BLINK_GPIO);
@@ -42,9 +40,16 @@ static void configure_leds(void){
     gpio_set_level(POWER_GPIO, 0);
 }
 
+#define tempMAX 6.0f
+#define tempMIN 4.0f
+
+
+
 extern "C" void app_main(void){
     ESP_LOGW(TAG, "********************   INIT   ********************");
+    configure_leds();
 
+    // CHANNELS
     Channel cold("cold ", 
         GPIO_NUM_21, // sensor
         GPIO_NUM_16, // display CLK
@@ -55,10 +60,16 @@ extern "C" void app_main(void){
         GPIO_NUM_2,  // display CLK
         GPIO_NUM_15  // display DIO
     );
-
-    configure_leds();
     cold.init();
     frost.init();
+
+    // WIFI
+    initWiFi(
+        "MGTS_GPON_1178", // SSID 
+        "K1V03ZUV"       // password 
+    );
+    connectWiFi(30); // reconnection_interval_seconds
+
 
 
     ESP_LOGW(TAG, "******************** START LOOP ********************");
