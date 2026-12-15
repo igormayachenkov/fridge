@@ -15,7 +15,7 @@ class Channel{
             sensor (gpioSensor),
             display(
                 gpioDisplayClk,gpioDisplayDio,
-                false //verify ACK 
+                true //verify ACK 
             )
         {
             this->name = name;

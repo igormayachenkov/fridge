@@ -67,6 +67,9 @@ void TM1637::init(){
     set_clk(1);
 }
 
+/*
+ *  START / STOP : CLK=1   DIO change 1->0 
+ */
 void TM1637::start(void){
     set_clk(1);
     set_dio(1);
@@ -74,9 +77,12 @@ void TM1637::start(void){
     set_dio(0);
 }
 
+/*
+ *  START / STOP : CLK=1   DIO change 0->1 
+ */
 void TM1637::stop(void){
     set_clk(0); // clock low
-    delay();
+    //delay();
     set_dio(0);// data low
     delay();
     set_clk(1);// clock high
@@ -84,48 +90,79 @@ void TM1637::stop(void){
     set_dio(1);// data high
 }
 
+/** 
+ * WITE BYTE 
+ * When CLK is high the signal on DIO must remain unchanged!
+ */
+bool TM1637::write_byte(unsigned char b){
+    // Write bits from low to high
+    unsigned char i;
+    for (i=0; i<8; i++){
+        
+        // CLK 1->0 : it allows to change data signal
+        set_clk(0);
+        delay();
+
+        // Set DIO
+        if (b & 1) // LSB to MSB
+            set_dio(1);
+        else
+            set_dio(0);
+        delay();
+
+        // CLK 0->1 : fixes the data level, device reads data here
+        set_clk(1); 
+        delay();
+
+        b >>= 1;
+    }
+    // Read ACK
+    return read_ack();
+}
+
+/**
+ * READ ACK
+ * When transferring data correctly, 
+ * the falling edge of eighth clock,
+ * the chip will generate ACK signal will DIO is pulled low
+ * The release of DIO port line after end of ninth clock
+ */
 bool TM1637::read_ack(){
     esp_err_t e = 0;
+    
+    // CLK 1->0 : the chip starts pull down here
+    set_clk(0); 
+    // Free DIO to use it as input
     e = gpio_set_direction(dioPin,   GPIO_MODE_INPUT);
     if(e!=ESP_OK){
         ESP_LOGE(TAG, "gpio_set_direction(DIO) error %X", e);
         throw(E_GPIO_DIO);
     }
-    set_clk(0);
     delay();
+
+    // Read DIO (should be low)
     int level = gpio_get_level(dioPin);
+
+    // CLK 0->1 : the chip keeps pull down
+    set_clk(1);
+    
+    // Restore DIO as OUTPUT
+    e = gpio_set_level(dioPin,0); // the lime is in low state => set low value to prevent the line switch when CLK=1
+    if(e!=ESP_OK) ESP_LOGE(TAG, "gpio_set_level(DIO) error %X", e);
     e = gpio_set_direction(dioPin,   GPIO_MODE_OUTPUT);
     if(e!=ESP_OK){
         ESP_LOGE(TAG, "gpio_set_direction(DIO) error %X", e);
         throw(E_GPIO_DIO);
     }
     delay();
-    set_clk(1);
-    delay();
+
+    // CLK 1->0 : the chip stops pull down here
+    set_clk(0);
+
     // Check ACK
     if(verifyACK)
         if(level!=0) throw(E_WRONG_ACK);
     return true;
-}
-
-bool TM1637::write_byte(unsigned char b){
-    // Write bits from low to high
-    unsigned char i;
-    for (i=0; i<8; i++){
-        set_clk(0);
-        delay();
-        // Write data
-        if (b & 1) // LSB to MSB
-            set_dio(1);
-        else
-            set_dio(0);
-        delay();
-        set_clk(1); // fixes the data level
-        delay();
-        b >>= 1;
-    }
-    // Read ACK
-    return read_ack();
 }
 
 void TM1637::set_brightness(unsigned char brightness){// 0..7
