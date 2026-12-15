@@ -17,7 +17,6 @@ class TM1637{
         void set_dio(uint8_t level);
         void start();
         void stop();
-        bool read_ack();
         bool write_byte(unsigned char b);
 
     public:

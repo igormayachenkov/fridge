@@ -57,7 +57,7 @@ void TM1637::init(){
         ESP_LOGE(TAG, "gpio_set_direction(CLK) error %X", e);
         throw(E_GPIO_CLK);
     }
-    e = gpio_set_direction(dioPin,   GPIO_MODE_OUTPUT);
+    e = gpio_set_direction(dioPin,   GPIO_MODE_INPUT_OUTPUT);
     if(e!=ESP_OK){
         ESP_LOGE(TAG, "gpio_set_direction(DIO) error %X", e);
         throw(E_GPIO_DIO);
@@ -67,27 +67,32 @@ void TM1637::init(){
     set_clk(1);
 }
 
-/*
+/** 
  *  START / STOP : CLK=1   DIO change 1->0 
+ *  before: CLK=1
+ *  after:  CLK=0, DIO=0
  */
 void TM1637::start(void){
-    set_clk(1);
     set_dio(1);
+    set_clk(1);
     delay();
-    set_dio(0);
+    set_dio(0); // the start signal
+    delay();
+    set_clk(0);
 }
 
-/*
+/**
  *  START / STOP : CLK=1   DIO change 0->1 
+ *  before: CLK=0
+ *  after:  CLK=1, DIO=0
  */
 void TM1637::stop(void){
     set_clk(0); // clock low
-    //delay();
     set_dio(0);// data low
     delay();
     set_clk(1);// clock high
     delay();
-    set_dio(1);// data high
+    set_dio(1);// data high : the stop signal
 }
 
 /** 
@@ -95,13 +100,13 @@ void TM1637::stop(void){
  * When CLK is high the signal on DIO must remain unchanged!
  */
 bool TM1637::write_byte(unsigned char b){
+
     // Write bits from low to high
     unsigned char i;
     for (i=0; i<8; i++){
         
-        // CLK 1->0 : it allows to change data signal
-        set_clk(0);
-        delay();
+        // check CLK=0 : it allows to change data signal
+        if(gpio_get_level(clkPin)!=0) throw E_GPIO_CLK;
 
         // Set DIO
         if (b & 1) // LSB to MSB
@@ -110,58 +115,47 @@ bool TM1637::write_byte(unsigned char b){
             set_dio(0);
         delay();
 
-        // CLK 0->1 : fixes the data level, device reads data here
-        set_clk(1); 
+        // THE CLOCK, device reads data here
+        set_clk(1); // CLK 0->1 : clock start
         delay();
+        set_clk(0); // CLK 1->0 : clock end  (after 8-th clock the device starts to pull down)
 
         b >>= 1;
     }
-    // Read ACK
-    return read_ack();
-}
 
-/**
- * READ ACK
- * When transferring data correctly, 
- * the falling edge of eighth clock,
- * the chip will generate ACK signal will DIO is pulled low
- * The release of DIO port line after end of ninth clock
- */
-bool TM1637::read_ack(){
-    esp_err_t e = 0;
-    
-    // CLK 1->0 : the chip starts pull down here
-    set_clk(0); 
+    //  * READ ACK
+    //  * When transferring data correctly, 
+    //  * the falling edge of eighth clock,
+    //  * the chip will generate ACK signal will DIO is pulled low
+    //  * The release of DIO port line after end of ninth clock
+    //  * 
+    //  * before: CLK=0, defice is pulling down
+    //  * after:  CLK=0
+
     // Free DIO to use it as input
-    e = gpio_set_direction(dioPin,   GPIO_MODE_INPUT);
-    if(e!=ESP_OK){
-        ESP_LOGE(TAG, "gpio_set_direction(DIO) error %X", e);
-        throw(E_GPIO_DIO);
-    }
+    if(gpio_set_direction(dioPin, GPIO_MODE_INPUT)!=ESP_OK) throw(E_GPIO_DIO);
     delay();
+
+    // CLK 0->1 : start 9-th clock
+    set_clk(1);
+
+    delay(); // the clock time, the chip keeps pull down
 
     // Read DIO (should be low)
     int level = gpio_get_level(dioPin);
-
-    // CLK 0->1 : the chip keeps pull down
-    set_clk(1);
-    
+   
     // Restore DIO as OUTPUT
-    e = gpio_set_level(dioPin,0); // the lime is in low state => set low value to prevent the line switch when CLK=1
-    if(e!=ESP_OK) ESP_LOGE(TAG, "gpio_set_level(DIO) error %X", e);
-    e = gpio_set_direction(dioPin,   GPIO_MODE_OUTPUT);
-    if(e!=ESP_OK){
-        ESP_LOGE(TAG, "gpio_set_direction(DIO) error %X", e);
-        throw(E_GPIO_DIO);
-    }
-    delay();
+    gpio_set_level(dioPin,0); // the lime is in low state => set low value to prevent the line switch when CLK=1
+    if(gpio_set_direction(dioPin, GPIO_MODE_INPUT_OUTPUT)!=ESP_OK) throw(E_GPIO_DIO);
 
-    // CLK 1->0 : the chip stops pull down here
+    // CLK 1->0 : stop 9-th clock, the chip stops pull down here
     set_clk(0);
+    delay(); 
 
     // Check ACK
     if(verifyACK)
         if(level!=0) throw(E_WRONG_ACK);
+
     return true;
 }
 
