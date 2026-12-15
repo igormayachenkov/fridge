@@ -46,6 +46,9 @@ static void configure_leds(void){
 #define tempMAX 6.0f
 #define tempMIN 4.0f
 
+static const int LOOP_INTERVAL  = 290;
+static const int LOOP_NUM       = 100;
+
 // BACKEND MESSAGES
 char  request [100]; // buffer for request
 char  response[100]; // buffer for response
@@ -100,10 +103,13 @@ extern "C" void app_main(void){
         gpio_set_level(ERROR_GPIO,   0);
 
         // Process the server message
+        bool networkError;
         if(msgToProcess){
+            networkError = false;
             ESP_LOGW(TAG, "process message '%s'",msgToProcess);
             msgToProcess=NULL;
-        }
+        }else 
+            networkError = true;
 
 
         // READ TEMPERATURE and DISPLAY
@@ -125,18 +131,37 @@ extern "C" void app_main(void){
         gpio_set_level(POWER_GPIO, isActive); // set engine state
 
         // SEND STATISTICS
-        sprintf(request,"fhome %.1f %.1f %d", cold.temp, frost.temp, isActive);
+        sprintf(request,"fhome %.2f %.2f %d", cold.temp, frost.temp, isActive);
         sender.send_receive(request,response,onResponse);
-
         
-        // Set error flag
-        if(cold.hasError() || frost.hasError()){
-            gpio_set_level(ERROR_GPIO, 1);
-        }
         // End loop
         gpio_set_level(BLINK_GPIO, 0);
 
-        // DELAY
-        vTaskDelay(10000 / portTICK_PERIOD_MS);
+        // DELAY & ERROR
+        // Set error flag
+        if(cold.hasError() || frost.hasError()){
+            // Hardware error
+            gpio_set_level(ERROR_GPIO, 1);
+            // Single delay
+            vTaskDelay(LOOP_INTERVAL*LOOP_NUM / portTICK_PERIOD_MS);
+        }else if(networkError){
+            // Network error
+            int blink=1;
+            for(int k=0; k<LOOP_NUM; k++){
+                // Blink
+                gpio_set_level(ERROR_GPIO, blink);
+                blink = !blink;
+                // Short delay
+                vTaskDelay(LOOP_INTERVAL / portTICK_PERIOD_MS);
+            }
+        }else {
+            // No error
+            gpio_set_level(ERROR_GPIO, 0);
+            // Single delay
+            vTaskDelay(LOOP_INTERVAL*LOOP_NUM / portTICK_PERIOD_MS);
+        }
+
+
+
     }
 }
