@@ -45,7 +45,7 @@ void Sender::task(){
             ESP_LOGW(TAG, "Sender Task loop, request: '%s'",request);
             // Try to send
             for (int i=0; i<3; i++){
-                if(backend.send_receive(request,response)){
+                if(backend.send_receive(request,response,RESPONSE_LENGTH)){
                     //ESP_LOGW(TAG, "onResponse '%s'",response);
                     onRespose(response);
                     break;
@@ -60,12 +60,11 @@ void Sender::task(){
 }
 
 
-void Sender::send_receive(char* request, char* response, void (*onRespose)(char*)){
+void Sender::send_receive(char* request, void (*onRespose)(char*)){
     ESP_LOGW(TAG, "send '%s'", request);
 
     // Save the pointers to the external data 
     this->request  = request;
-    this->response = response;
     this->onRespose=onRespose;
 
     // Start worker task

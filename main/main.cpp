@@ -49,9 +49,12 @@ static void configure_leds(void){
 static const int LOOP_INTERVAL  = 290;
 static const int LOOP_NUM       = 100;
 
+static const char* EVENT_START      = "start";
+static const char* EVENT_SWITCH_ON  = "on";
+static const char* EVENT_SWITCH_OFF = "off";
+
 // BACKEND MESSAGES
 char  request [100]; // buffer for request
-char  response[100]; // buffer for response
 char* msgToProcess=NULL;
 void onResponse(char* resp) { 
     ESP_LOGW(TAG, "onResponse '%s'",resp);
@@ -97,6 +100,7 @@ extern "C" void app_main(void){
 
 
     ESP_LOGW(TAG, "******************** START LOOP ********************");
+    const char* event = EVENT_START; // could be enum...
     while (1) {
         // Start loop
         gpio_set_level(BLINK_GPIO,   1);
@@ -107,12 +111,21 @@ extern "C" void app_main(void){
         if(msgToProcess){
             networkError = false;
             ESP_LOGW(TAG, "process message '%s'",msgToProcess);
+
+            // Check when the event was received
+            if(event){
+                if(strcmp(event,msgToProcess)==0){
+                    event = NULL;
+                }
+            }
+
+            // Clear the message to process
             msgToProcess=NULL;
         }else 
-            networkError = true;
+            networkError = true; // response not received
 
 
-        // READ TEMPERATURE and DISPLAY
+        // READ and DISPLAY TEMPERATUREs 
         cold.loop();
         frost.loop();
 
@@ -122,17 +135,24 @@ extern "C" void app_main(void){
         if(cold.temp > tempMAX && !isActive){
             ESP_LOGI(TAG, ">>> START ENGINE");
             isActive = 1; // start engine
+            if(event!=EVENT_START)// do not clear start event
+                event = EVENT_SWITCH_ON;
         }
         // Too cold?
         if(cold.temp < tempMIN && isActive){
             ESP_LOGI(TAG, ">>> STOP  ENGINE");
             isActive = 0; // stop engine
+            if(event!=EVENT_START)// do not clear start event
+                event = EVENT_SWITCH_OFF;
         }
         gpio_set_level(POWER_GPIO, isActive); // set engine state
 
         // SEND STATISTICS
-        sprintf(request,"fhome %.2f %.2f %d", cold.temp, frost.temp, isActive);
-        sender.send_receive(request,response,onResponse);
+        sprintf(request,"fhome %.2f %.2f %d %s", 
+            cold.temp, frost.temp, isActive, // telemetria
+            event?event:"null"
+        );
+        sender.send_receive(request,onResponse);
         
         // End loop
         gpio_set_level(BLINK_GPIO, 0);

@@ -11,7 +11,7 @@
 
 static const char *TAG = "backend";
 
-bool Backend::send_receive(const char* message, char* response){
+bool Backend::send_receive(const char* message, char* response, int resp_len){
     ESP_LOGW(TAG, "send_receive '%s'", message);
 
     int sock=-1; // the socket
@@ -46,7 +46,7 @@ bool Backend::send_receive(const char* message, char* response){
         ESP_LOGI(TAG, "Successfully sent");
 
         // Receive
-        int len = recv(sock, response, sizeof(response) - 1, 0);
+        int len = recv(sock, response, resp_len - 1, 0);
         // Error occurred during receiving
         if (len < 0) throw "recv failed";
         response[len] = 0; // Null-terminate whatever we received and treat like a string
